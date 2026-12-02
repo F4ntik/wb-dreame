@@ -151,11 +151,10 @@
       "title": "Канал Wiren Board",
       "description": "Начните вводить название устройства или канала и выберите нужный из списка.",
       "propertyOrder": 1,
-      "minLength": 3,
       "maxLength": 240,
       "pattern": "^[^/#+\\x00-\\x1f\\x7f]+/[^/#+\\x00-\\x1f\\x7f]+$",
       "_format": "wb-autocomplete",
-      "options": {"wb": {"data": "devices"}}
+      "options": {"wb": {"data": "devices"}, "patternmessage": "Выберите канал из списка"}
     },
     "activity_signal": {
       "_format": "wb-multiple",
