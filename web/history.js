@@ -122,15 +122,18 @@ export function archiveObstacles(list) {
   });
 }
 
-export function archiveRoute(sections) {
+export function archiveRoute(sections, width, height) {
   if (!Array.isArray(sections)) return [];
   const frames = [];
-  for (const section of sections.slice(0, 1024)) {
+  let distance = 0;
+  let remaining = 20_000;
+  for (const section of sections.slice(0, 20_000)) {
     if (!section || !Object.hasOwn(replayModes, section.mode) || !Array.isArray(section.points)) continue;
     let samePosition = frames.length;
     let previous = null;
     let direction = null;
-    for (const point of section.points.slice(0, 20000)) {
+    for (const point of section.points.slice(0, remaining)) {
+      remaining--;
       const position = percentPoint(point);
       if (!position) {
         samePosition = frames.length;
@@ -139,18 +142,77 @@ export function archiveRoute(sections) {
       }
       if (previous && (previous[0] !== position[0] || previous[1] !== position[1])) {
         direction = [position[0] - previous[0], position[1] - previous[1]];
+        distance += Math.hypot(direction[0] * width / 100, direction[1] * height / 100);
         // At a corner face the outgoing edge. The last point keeps its incoming direction.
         for (let i = samePosition; i < frames.length; i++) frames[i].direction = direction;
         samePosition = frames.length;
       }
-      const frame = { position, mode: section.mode };
+      const frame = { position, mode: section.mode, distance, start: previous === null };
       if (direction) frame.direction = direction;
       frames.push(frame);
       previous = position;
-      if (frames.length === 20000) return frames;
     }
+    if (!remaining) break;
   }
   return frames;
+}
+
+export function archiveReplaySample(frames, distance) {
+  const last = frames.length - 1;
+  let index = 0;
+  if (distance >= frames[last].distance) index = last;
+  else if (distance > 0) {
+    // At a break, both endpoints have the same distance. Continue at the next section.
+    let next = last;
+    while (next - index > 1) {
+      const middle = Math.floor((index + next) / 2);
+      if (frames[middle].distance <= distance) index = middle;
+      else next = middle;
+    }
+  }
+  const { position, mode, direction } = frames[index];
+  if (index === last || distance <= frames[index].distance) return { index, position, mode, direction };
+  const fraction = (distance - frames[index].distance) / (frames[index + 1].distance - frames[index].distance);
+  return { index, mode, direction, position: [position[0] + direction[0] * fraction, position[1] + direction[1] * fraction] };
+}
+
+function routeProgress(layer, frames, width, height) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.classList.add('history-route-progress');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const point = ([x, y]) => `${x * width / 100} ${y * height / 100}`;
+  const path = () => document.createElementNS(svg.namespaceURI, 'path');
+  const paths = [];
+  const chunkSize = 256;
+  // Completed chunks keep their geometry. Only the current chunk is redrawn.
+  for (let first = 0; first < frames.length; first += chunkSize) {
+    const commands = [];
+    for (let i = first; i < Math.min(first + chunkSize, frames.length); i++) {
+      const { position, start } = frames[i];
+      const prefix = start ? 'M' : i === first ? `M${point(frames[i - 1].position)}L` : 'L';
+      commands.push(prefix + point(position));
+    }
+    const node = path();
+    node.setAttribute('d', commands.join(''));
+    node.setAttribute('visibility', 'hidden');
+    svg.append(node);
+    paths.push({ node, commands });
+  }
+  const partial = path();
+  svg.append(partial);
+  layer.append(svg);
+  let completed = 0, lastIndex = -1, prefix = '';
+  return ({ index, position }) => {
+    const chunk = Math.floor(index / chunkSize);
+    while (completed < chunk) paths[completed++].node.removeAttribute('visibility');
+    while (completed > chunk) paths[--completed].node.setAttribute('visibility', 'hidden');
+    if (index !== lastIndex) {
+      prefix = paths[chunk].commands.slice(0, index % chunkSize + 1).join('');
+      lastIndex = index;
+    }
+    partial.setAttribute('d', position === frames[index].position ? prefix : `${prefix}L${point(position)}`);
+  };
 }
 
 function element(tag, value, className) {
@@ -224,6 +286,8 @@ export function historyView(coverageSwitches) {
   const replay = $('history-replay');
   const play = $('history-play');
   const scrub = $('history-scrub');
+  const scrubMax = Number(scrub.max);
+  const replayStep = $('history-replay-step');
   const replayNote = $('history-replay-note');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let records = [];
@@ -236,9 +300,10 @@ export function historyView(coverageSwitches) {
   let request = null;
   let photoRequest = null;
   let zoom = 100;
-  let frames = [];
-  let frame = 0;
-  let timer = null;
+  let replayRoute = null;
+  let progress = 0;
+  let animation = null;
+  let directionShown = null;
   let routeMarker = null;
   let archiveImage = null;
 
@@ -383,30 +448,41 @@ export function historyView(coverageSwitches) {
   }
 
   function stopReplay() {
-    if (timer !== null) clearInterval(timer);
-    timer = null;
+    if (animation !== null) cancelAnimationFrame(animation);
+    animation = null;
     play.textContent = 'Воспроизвести';
   }
 
-  function drawFrame(index) {
-    if (!frames[index]) return;
-    frame = index;
-    const { position, mode, direction } = frames[frame];
+  function drawReplay(value) {
+    progress = value;
+    const { frames, length, width, height, paint } = replayRoute;
+    const sample = archiveReplaySample(frames, progress * length);
+    const { position, mode, direction } = sample;
     routeMarker.style.left = `${position[0]}%`;
     routeMarker.style.top = `${position[1]}%`;
-    const { naturalWidth, naturalHeight } = archiveImage.image;
-    turnRobotIcon(routeMarker.firstElementChild, direction && [direction[0] * naturalWidth, direction[1] * naturalHeight]);
-    scrub.value = String(frame);
-    scrub.setAttribute('aria-valuetext', `${frame + 1} из ${frames.length}. ${replayModes[mode]}`);
-    $('history-replay-step').textContent = `${frame + 1} из ${frames.length}`;
-    replayNote.textContent = reducedMotion.matches
-      ? `${replayModes[mode]}. Выберите точку ползунком.`
-      : `${replayModes[mode]}. Показаны записанные точки. Темп условный.`;
+    if (directionShown !== direction) {
+      turnRobotIcon(routeMarker.firstElementChild, direction && [direction[0] * width, direction[1] * height]);
+      directionShown = direction;
+    }
+    paint(sample);
+    scrub.value = String(Math.round(progress * scrubMax));
+    const percent = `${Math.floor(progress * 100)} %`;
+    if (replayStep.textContent !== percent) replayStep.textContent = percent;
+    const description = `${percent} маршрута. ${replayModes[mode]}`;
+    if (scrub.getAttribute('aria-valuetext') !== description) scrub.setAttribute('aria-valuetext', description);
+    const note = reducedMotion.matches
+      ? `${replayModes[mode]}. Выберите положение ползунком.`
+      : `${replayModes[mode]}. Темп условный.`;
+    if (replayNote.textContent !== note) replayNote.textContent = note;
   }
 
   function showReplay(sections, hardwareWidth) {
-    frames = archiveRoute(sections);
-    if (frames.length < 2) return;
+    const { naturalWidth: width, naturalHeight: height } = archiveImage.image;
+    const frames = archiveRoute(sections, width, height);
+    const length = frames.at(-1)?.distance;
+    if (!length) return;
+    const duration = Math.min(60_000, Math.max(4_000, 8_000 * length / Math.max(width, height)));
+    replayRoute = { frames, length, width, height, duration, paint: routeProgress(mapLayer, frames, width, height) };
     routeMarker = element('span', undefined, 'history-route-marker');
     routeMarker.setAttribute('role', 'img');
     routeMarker.setAttribute('aria-label', 'Положение пылесоса на записанном маршруте');
@@ -415,28 +491,36 @@ export function historyView(coverageSwitches) {
     }
     routeMarker.append(mapRobotIcon());
     mapLayer.append(routeMarker);
-    scrub.max = String(frames.length - 1);
     play.disabled = reducedMotion.matches;
-    drawFrame(0);
+    drawReplay(0);
     replay.hidden = false;
   }
 
   play.addEventListener('click', () => {
-    if (timer !== null) { stopReplay(); return; }
-    if (!dialog.open || frames.length < 2 || reducedMotion.matches) return;
-    if (frame === frames.length - 1) drawFrame(0);
+    if (animation !== null) { stopReplay(); return; }
+    if (!dialog.open || document.hidden || !replayRoute || reducedMotion.matches) return;
+    if (progress === 1) drawReplay(0);
     play.textContent = 'Пауза';
-    timer = setInterval(() => {
-      if (!dialog.open || frame >= frames.length - 1) { stopReplay(); return; }
-      drawFrame(frame + 1);
-      if (frame === frames.length - 1) stopReplay();
-    }, 150);
+    const { duration } = replayRoute;
+    const start = performance.now() - progress * duration;
+    const advance = now => {
+      if (!dialog.open || document.hidden) { stopReplay(); return; }
+      drawReplay(Math.min(1, Math.max(progress, (now - start) / duration)));
+      if (progress === 1) stopReplay();
+      else animation = requestAnimationFrame(advance);
+    };
+    animation = requestAnimationFrame(advance);
   });
-  scrub.addEventListener('input', () => { stopReplay(); drawFrame(scrub.valueAsNumber); });
+  scrub.addEventListener('input', () => {
+    if (!replayRoute) return;
+    stopReplay();
+    drawReplay(scrub.valueAsNumber / scrubMax);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopReplay(); });
   reducedMotion.addEventListener('change', () => {
     if (reducedMotion.matches) stopReplay();
     play.disabled = reducedMotion.matches;
-    if (!replay.hidden) drawFrame(frame);
+    if (!replay.hidden) drawReplay(progress);
   });
 
   function clearRecord() {
@@ -445,8 +529,9 @@ export function historyView(coverageSwitches) {
     stopReplay();
     replay.hidden = true;
     routeMarker = null;
+    replayRoute = null;
+    directionShown = null;
     archiveImage = null;
-    frames = [];
     viewport.hidden = true;
     delete dialog.dataset.map;
     $('history-map-tools').hidden = true;

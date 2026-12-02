@@ -133,6 +133,20 @@ class AutomationInputsTest(unittest.TestCase):
                 self.assertNotEqual(event.generation, pending.generation)
                 self.receive(error_topic, b"")
 
+    def test_activity_readiness_is_revoked_even_if_another_episode_has_since_finished(self):
+        ready = "/devices/dreame_activity_kitchen/controls/ready"
+        self.receive(ready + "/meta", {"type": "switch", "readonly": True})
+        self.ack()
+        self.receive(ready, b"0", retained=True)
+        self.receive(ready, b"1")
+        previous, = self.inputs.drain()
+        self.receive(ready, b"0")
+        self.receive(ready, b"1")
+        current, = self.inputs.drain()
+        self.assertTrue(self.describe(ready)["activity_ready"])
+        self.assertFalse(self.inputs.is_current(previous))
+        self.assertTrue(self.inputs.is_current(current))
+
     def test_missing_or_invalid_state_rebases_the_next_read(self):
         self.door()
         self.receive(DOOR, b"0")

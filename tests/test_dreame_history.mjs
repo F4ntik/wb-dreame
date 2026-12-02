@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveFrame, archiveMapSource, archiveObstacles, archiveRoomObservations, archiveRoomStatuses, archiveRoute, historyRows, historyTotals } from '../web/history.js';
+import { archiveFrame, archiveMapSource, archiveObstacles, archiveReplaySample, archiveRoomObservations, archiveRoomStatuses, archiveRoute, historyRows, historyTotals } from '../web/history.js';
 
 test('room observations retain the actual source and reject rows without evidence', () => {
   assert.deepEqual(archiveRoomObservations([
@@ -68,15 +68,16 @@ test('obstacle markers preserve real in-bounds coordinates and safe local photo 
 });
 
 test('archive replay keeps recorded point order and does not approximate gaps', () => {
-  assert.deepEqual(archiveRoute([
+  const frames = archiveRoute([
     { mode: 'S', points: [[10, 20], [11, 25], [NaN, 73]] },
     { mode: 'W', points: [[80, 78], [77, 79]] },
     { mode: 'bogus', points: [[20, 99]] },
     { mode: 'L', points: [[25, 101], [0, 100]] },
-  ]), [
-    { mode: 'S', position: [10, 20], direction: [1, 5] }, { mode: 'S', position: [11, 25], direction: [1, 5] },
-    { mode: 'W', position: [80, 78], direction: [-3, 1] }, { mode: 'W', position: [77, 79], direction: [-3, 1] },
-    { mode: 'L', position: [0, 100] },
+  ], 100, 100);
+  assert.deepEqual(frames.map(({ position, mode, direction }) => [mode, position, direction]), [
+    ['S', [10, 20], [1, 5]], ['S', [11, 25], [1, 5]],
+    ['W', [80, 78], [-3, 1]], ['W', [77, 79], [-3, 1]],
+    ['L', [0, 100], undefined],
   ]);
 });
 
@@ -84,11 +85,37 @@ test('archive replay faces the recorded direction at corners and repeated points
   const frames = archiveRoute([
     { mode: 'W', points: [[20, 70], [20, 70], [35, 70], [35, 70], [35, 50], [35, 30], null, [10, 0]] },
     { mode: 'S', points: [[5, 40], [15, 50]] },
-  ]);
+  ], 100, 100);
   const directions = [[15, 0], [15, 0], [0, -20], [0, -20], [0, -20], [0, -20], undefined, [10, 10], [10, 10]];
   assert.deepEqual(frames.map(frame => frame.direction), directions);
   assert.deepEqual([8, 7, 4, 3, 2, 1, 0].map(i => frames[i].direction),
     [[10, 10], [10, 10], [0, -20], [0, -20], [0, -20], [15, 0], [15, 0]]);
+});
+
+test('archive replay interpolates by map distance, accounting for the image aspect ratio', () => {
+  const frames = archiveRoute([{ mode: 'W', points: [[10, 20], [80, 20], [80, 30]] }], 1000, 500);
+  assert.deepEqual(frames.map(frame => frame.distance), [0, 700, 750]);
+  assert.deepEqual([175, 350, 525].map(distance => archiveReplaySample(frames, distance).position),
+    [[27.5, 20], [45, 20], [62.5, 20]]);
+  assert.deepEqual(archiveReplaySample(frames, 725),
+    { index: 1, position: [80, 25], mode: 'W', direction: [0, 10] });
+  assert.deepEqual(archiveReplaySample(frames, 350).direction, [70, 0]);
+  assert.deepEqual(archiveReplaySample(frames, 750).position, [80, 30]);
+});
+
+test('route breaks and repeated points contribute no distance or fabricated connecting line', () => {
+  const frames = archiveRoute([
+    { mode: 'S', points: [[10, 20], [10, 20], [80, 20], null, [10, 40], [20, 40]] },
+    { mode: 'M', points: [[10, 80], [30, 80]] },
+  ], 1000, 500);
+  assert.deepEqual(frames.map(frame => frame.distance), [0, 0, 700, 700, 800, 800, 1000]);
+  assert.deepEqual(frames.map(frame => frame.start), [true, false, false, true, false, true, false]);
+  assert.deepEqual(archiveReplaySample(frames, 699).position, [79.9, 20]);
+  assert.deepEqual(archiveReplaySample(frames, 700).position, [10, 40]);
+  assert.deepEqual(archiveReplaySample(frames, 900),
+    { index: 5, position: [20, 80], mode: 'M', direction: [20, 0] });
+  assert.deepEqual(archiveReplaySample(frames, 0).position, [10, 20]);
+  assert.deepEqual(archiveReplaySample(frames, 1000).position, [30, 80]);
 });
 
 test('archive fits both dimensions before applying relative zoom', () => {

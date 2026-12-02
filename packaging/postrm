@@ -7,7 +7,7 @@ if [ "$1" = purge ]; then
         echo "Mount WB data before purging its settings" >&2; exit 1
     fi
     if [ -d "$d" ] && [ ! -L "$d" ]; then
-        rm -f "$d/config.json" "$d/account.json" "$d/underlay.json" "$d/underlay.jpg"
+        rm -f "$d/config.json" "$d/activity.json" "$d/account.json" "$d/underlay.json" "$d/underlay.jpg"
         if [ -d "$d/state" ] && [ ! -L "$d/state" ]; then
             rm -f "$d/state/session.json" "$d/state/jobs.sqlite3" "$d/state/jobs.sqlite3-journal" "$d/state/underlay-alignment.json" "$d/state/underlay-footprint.json"
             rm -f "$d/state/mqtt-owner.json" "$d/state/mqtt-legacy-preview17"

@@ -24,6 +24,12 @@ menu="$sys/usr/share/wb-mqtt-homeui/custom-menu/dreame-navigation.json"
 test -f "$menu"
 test -f "$sys/usr/share/wb-mqtt-homeui/nginx/includes/wb-mqtt-dreame.conf"
 test -f "$sys/usr/share/wb-mqtt-confed/schemas/wb-mqtt-dreame.schema.json"
+test -f "$sys/usr/share/wb-mqtt-confed/schemas/wb-dreame-activity.schema.json"
+test -f "$sys/usr/share/wb-rules-system/rules/dreame-activity.js"
+test -f "$sys/usr/lib/systemd/system/wb-dreame-activity-reload.service"
+test "$(cat "$d/activity.json")" = '{"profiles":[]}'
+rulefile="$sys/usr/share/wb-rules-system/rules/dreame-activity.js"
+printf '%s\n' '{"profiles":[],"fixture":true}' > "$d/activity.json"
 test -f "$sys/usr/share/wb-mqtt-dreame/web/index.html"
 sed -i 's/30/55/' "$d/config.json"
 printf '%s\n' '{"test":"credential-fixture"}' > "$d/account.json"
@@ -40,7 +46,7 @@ printf '%s\n' '{"settings":{"repeats":2}}' > "$d/state/entrance.json"
 mkdir "$d/state/product-photos-v1"
 printf 'fixture' > "$d/state/product-photos-v1/robot.webp"
 (cd "$d" && sha256sum state/product-photos-v1/robot.webp state/entrance.json state/automations.sqlite3 config.json account.json state/session.json underlay.jpg underlay.json state/jobs.sqlite3 state/underlay-alignment.json state/underlay-footprint.json state/mqtt-owner.json state/room-names.json) > "$r/before"
-check() { (cd "$d" && sha256sum -c "$r/before"); }
+check() { (cd "$d" && sha256sum -c "$r/before"); test "$(cat "$d/activity.json")" = '{"profiles":[],"fixture":true}'; }
 pkg -i "$deb"
 check
 dpkg-deb -R "$deb" "$r/new"
@@ -62,6 +68,7 @@ pkg -r wb-mqtt-dreame
 check
 test ! -e "$sys/usr/bin/wb-dreame"
 test ! -e "$menu"
+test ! -e "$rulefile"
 pkg -i "$deb"
 check
 # Replace rootfs and its dpkg database, keep the data tree.
@@ -77,6 +84,7 @@ touch "$d/local-note"
 pkg -P wb-mqtt-dreame
 test -f "$d/local-note"
 test ! -e "$d/config.json"
+test ! -e "$d/activity.json"
 test ! -e "$d/account.json"
 test ! -e "$d/state/session.json"
 test ! -e "$d/state/jobs.sqlite3"

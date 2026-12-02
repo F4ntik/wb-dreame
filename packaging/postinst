@@ -21,6 +21,7 @@ seed() {
     rm -f "$t"
 }
 seed "$r/usr/share/wb-mqtt-dreame/default.json" "$d/config.json" 0644
+seed "$r/usr/share/wb-mqtt-dreame/activity-default.json" "$d/activity.json" 0644
 seed "$r/usr/share/wb-mqtt-dreame/empty.json" "$d/account.json" 0600
 if [ "${2:-}" = '0.1.0~preview17' ]; then
     seed "$r/usr/share/wb-mqtt-dreame/empty.json" "$d/state/mqtt-legacy-preview17" 0600

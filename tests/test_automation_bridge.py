@@ -77,3 +77,20 @@ class BridgeRuleTest(unittest.TestCase):
         self.assertEqual(b.automations.channel_changed("kitchen", "button", 1)[0]["status"], "skipped")
         b.cloud.observe.assert_not_called()
         b.cloud.send_job.assert_not_called()
+
+    def test_activity_revoked_during_robot_read_skips_the_job(self):
+        b = self.bridge
+        self.trigger.update(device="dreame_activity_kitchen", control="ready")
+        b.inputs.channel.return_value.update(type="switch", activity_ready=True)
+        self.assertFalse(b.automation_channel_allowed("dreame_activity_kitchen", "ready", 0))
+        saved = self.save()
+        b.web_automations({"op": "enable", "enabled": True, "id": saved["id"], "version": 1})
+        self.now += timedelta(seconds=1)
+        event = InputEvent(self.trigger["device"], "ready", 1, "change", self.now.timestamp(), monotonic(), 1, 1)
+        b.inputs.drain.return_value = [event]
+        b.inputs.is_current.side_effect = [True, False]
+        with patch("bridge.interactive_map", return_value=self.plan):
+            b.wait_for_poll(0)
+        self.assertEqual(b.automations.list_rules()["rules"][0]["last_run"]["status"], "skipped")
+        b.cloud.observe.assert_called_once()
+        b.cloud.send_job.assert_not_called()

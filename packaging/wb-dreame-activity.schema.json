@@ -1,0 +1,219 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Уборка после активности",
+  "description": "Добавьте профиль для нужного места, например кухни. Сохраните настройки, затем выберите этот профиль в условии запуска на панели пылесоса Dreame.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["edit_revision", "edit_session", "profiles"],
+  "configFile": {
+    "path": "/mnt/data/etc/wb-mqtt-dreame/activity.json",
+    "service": "wb-dreame-activity-reload",
+    "toJSON": ["/usr/bin/python3", "/usr/lib/wb-mqtt-dreame/activity_config.py", "to-json"],
+    "fromJSON": ["/usr/bin/python3", "/usr/lib/wb-mqtt-dreame/activity_config.py", "from-json"],
+    "needReload": true
+  },
+  "options": {
+    "disable_collapse": true,
+    "disable_edit_json": true,
+    "disable_properties": true
+  },
+  "properties": {
+    "edit_revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "options": {"hidden": true}
+    },
+    "edit_session": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "options": {"hidden": true}
+    },
+    "profiles": {
+      "type": "array",
+      "title": "Профили",
+      "maxItems": 16,
+      "default": [],
+      "options": {
+        "disable_collapse": true,
+        "disable_array_delete_last_row": true,
+        "disable_array_delete_all_rows": true,
+        "disable_array_reorder": true
+      },
+      "items": {
+        "type": "object",
+        "title": "Профиль",
+        "headerTemplate": "{{self.name}}",
+        "additionalProperties": false,
+        "required": ["id", "name", "motion", "motion_count", "window_minutes", "quiet_seconds", "appliances", "appliance_min", "doors"],
+        "options": {"disable_edit_json": true, "disable_properties": true},
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^([a-z][a-z0-9_]{0,31})?$",
+            "default": "",
+            "options": {"hidden": true}
+          },
+          "name": {
+            "type": "string",
+            "title": "Название профиля",
+            "propertyOrder": 1,
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "options": {"inputAttributes": {"placeholder": "Например, Кухня после готовки"}}
+          },
+          "motion": {
+            "$ref": "#/definitions/activity_signal",
+            "title": "Датчик движения",
+            "propertyOrder": 2
+          },
+          "motion_count": {
+            "type": "integer",
+            "title": "Сколько раз датчик должен отметить движение",
+            "description": "Считается каждое новое движение после паузы датчика.",
+            "propertyOrder": 3,
+            "default": 3,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "window_minutes": {
+            "type": "integer",
+            "title": "За сколько минут накопить активность",
+            "description": "Движение и включения приборов за более раннее время забываются.",
+            "propertyOrder": 4,
+            "default": 20,
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "quiet_seconds": {
+            "type": "integer",
+            "title": "Сколько секунд ждать тишины",
+            "description": "Отсчёт начинается, когда движения больше нет и все указанные приборы выключены.",
+            "propertyOrder": 5,
+            "default": 60,
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "appliances": {
+            "type": "array",
+            "title": "Приборы",
+            "description": "Можно выбрать выключатель или числовое показание, например мощность чайника в ваттах. Один канал добавляйте один раз.",
+            "propertyOrder": 6,
+            "maxItems": 16,
+            "default": [],
+            "options": {"disable_collapse": true, "disable_array_reorder": true},
+            "items": {"$ref": "#/definitions/activity_signal", "title": "Прибор"}
+          },
+          "appliance_min": {
+            "type": "integer",
+            "title": "Сколько разных приборов должны включиться",
+            "description": "0 — достаточно движения. Указанные приборы всё равно должны выключиться до начала отсчёта тишины.",
+            "propertyOrder": 7,
+            "default": 0,
+            "minimum": 0,
+            "maximum": 16
+          },
+          "doors": {
+            "type": "array",
+            "title": "Двери",
+            "description": "Если указаны двери, для запуска хотя бы одна должна быть открыта, а состояния всех датчиков должны быть известны. Оставьте список пустым, если проверка дверей не нужна.",
+            "propertyOrder": 8,
+            "maxItems": 16,
+            "default": [],
+            "options": {"disable_collapse": true, "disable_array_reorder": true},
+            "items": {
+              "type": "object",
+              "title": "Дверь",
+              "additionalProperties": false,
+              "required": ["source", "closed"],
+              "options": {"disable_collapse": true, "disable_edit_json": true, "disable_properties": true},
+              "properties": {
+                "source": {"$ref": "#/definitions/channel"},
+                "closed": {
+                  "type": "integer",
+                  "title": "Значение при закрытой двери",
+                  "description": "Сверьте значение канала в разделе «Устройства», открыв и закрыв дверь.",
+                  "propertyOrder": 2,
+                  "enum": [0, 1],
+                  "default": 0,
+                  "options": {"enum_titles": ["0 — закрыта", "1 — закрыта"]}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "channel": {
+      "type": "string",
+      "title": "Канал Wiren Board",
+      "description": "Начните вводить название устройства или канала и выберите нужный из списка.",
+      "propertyOrder": 1,
+      "minLength": 3,
+      "maxLength": 240,
+      "pattern": "^[^/#+\\x00-\\x1f\\x7f]+/[^/#+\\x00-\\x1f\\x7f]+$",
+      "_format": "wb-autocomplete",
+      "options": {"wb": {"data": "devices"}}
+    },
+    "activity_signal": {
+      "_format": "wb-multiple",
+      "options": {
+        "keep_oneof_values": false,
+        "disable_collapse": true,
+        "disable_edit_json": true,
+        "disable_properties": true,
+        "wb": {"disable_panel": true, "keep_properties": ["source"]}
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "title": "Состояние 0 или 1",
+          "additionalProperties": false,
+          "required": ["kind", "source", "active"],
+          "properties": {
+            "kind": {"type": "string", "enum": ["binary"], "options": {"hidden": true}},
+            "source": {"$ref": "#/definitions/channel"},
+            "active": {
+              "type": "integer",
+              "title": "Значение при движении или работе прибора",
+              "propertyOrder": 2,
+              "enum": [0, 1],
+              "default": 1,
+              "options": {"enum_titles": ["0 — активен", "1 — активен"]}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "title": "Числовое показание",
+          "additionalProperties": false,
+          "required": ["kind", "source", "on_at", "off_at"],
+          "properties": {
+            "kind": {"type": "string", "enum": ["threshold"], "options": {"hidden": true}},
+            "source": {"$ref": "#/definitions/channel"},
+            "on_at": {
+              "type": "number",
+              "title": "Активен при значении от",
+              "description": "Используйте единицы канала. Порог должен быть выше порога окончания активности.",
+              "propertyOrder": 2,
+              "minimum": -1000000000,
+              "maximum": 1000000000,
+              "default": 1
+            },
+            "off_at": {
+              "type": "number",
+              "title": "Спокоен при значении до",
+              "description": "Между двумя порогами сохраняется предыдущее состояние.",
+              "propertyOrder": 3,
+              "minimum": -1000000000,
+              "maximum": 1000000000,
+              "default": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+}

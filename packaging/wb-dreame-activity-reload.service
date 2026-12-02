@@ -1,0 +1,6 @@
+[Unit]
+Description=Reload Dreame activity profiles in the running Wiren Board rule engine
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/touch -c /usr/share/wb-rules-system/rules/dreame-activity.js

@@ -243,6 +243,7 @@
                   <label class="automation-field">Канал WB<select name="channel"></select></label>
                 </div>
                 <p id="automation-channel-note" class="muted field-hint"></p>
+                <a class="field-hint" href="/#/settings/configs/~2Fusr~2Fshare~2Fwb-mqtt-confed~2Fschemas~2Fwb-dreame-activity.schema.json" target="_blank" rel="noopener">Настроить датчики и условия в WB ↗</a>
                 <div class="automation-parameters">
                   <label id="automation-channel-event" class="automation-field">Событие<select name="value"><option value="1">Включение (1)</option><option value="0">Выключение (0)</option></select></label>
                   <label class="automation-field">Пауза между запусками, мин<input name="cooldown" type="number" min="1" max="1440" step="1" value="30"></label>
@@ -537,8 +538,8 @@
         <div id="history-replay" class="history-replay" hidden>
           <div class="history-replay-controls">
             <button id="history-play" type="button">Воспроизвести</button>
-            <input id="history-scrub" type="range" min="0" value="0" aria-label="Точка записанного маршрута">
-            <output id="history-replay-step" for="history-scrub"></output>
+            <input id="history-scrub" type="range" min="0" max="1000" value="0" aria-label="Положение на маршруте">
+            <output id="history-replay-step" for="history-scrub" aria-live="off"></output>
           </div>
           <p id="history-replay-note" class="muted"></p>
         </div>

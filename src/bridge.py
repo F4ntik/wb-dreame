@@ -4,12 +4,13 @@ import os
 import signal
 import sqlite3
 import threading
+from contextvars import ContextVar
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from time import monotonic, time
 
-from automation_inputs import AutomationInputs
+from automation_inputs import AutomationInputs, is_activity_ready
 from automations import MAX_EVENT_AGE, AutomationConflict, Automations
 from config import CONFIG, DATA, MODELS, STATE, Refused, read, validate
 from entrance import Entrance
@@ -30,6 +31,7 @@ from webui import WebConflict, start_ui
 POSITION_STATES = {"PAUSED", "IDLE", "ENTERING_DOCK", "LEAVING_DOCK", "RETURNING", "RETURNING_TO_WASH",
                    "RETURNING_AUTO_EMPTY", "RETURNING_INSTALL_MOP", "RETURNING_REMOVE_MOP", "RETURNING_TO_DRAIN"}
 ROOM_STATUS_TASKS = ACTIVE | PAUSED
+ACTIVITY_EVENT = ContextVar("activity_event", default=None)
 
 
 class Bridge:
@@ -242,7 +244,7 @@ class Bridge:
     def automation_channel_allowed(self, device, control, value):
         channel = self.inputs.channel(device, control)
         return bool(channel and channel["online"] and channel["eligible"]
-                    and (channel["type"] != "pushbutton" or value == 1))
+                    and (value == 1 or (channel["type"] != "pushbutton" and not channel.get("activity_ready"))))
 
     def automation_job(self, request, preview):
         if not preview and not (self.mqtt and self.mqtt.ready):
@@ -275,7 +277,11 @@ class Bridge:
                     if ((event.device, event.control, event.value) in watched
                             and monotonic() - event.monotonic < MAX_EVENT_AGE and self.inputs.is_current(event)):
                         at = datetime.fromtimestamp(event.timestamp).astimezone()
-                        self.automations.channel_changed(event.device, event.control, event.value, now=at)
+                        token = ACTIVITY_EVENT.set(event if is_activity_ready(event.device, event.control) else None)
+                        try:
+                            self.automations.channel_changed(event.device, event.control, event.value, now=at)
+                        finally:
+                            ACTIVITY_EVENT.reset(token)
                 self.automation_error = None
             except (OSError, sqlite3.Error) as exc:
                 error = type(exc).__name__
@@ -339,8 +345,14 @@ class Bridge:
                 result = self.jobs.preview(request, observation, current)
                 return {**result, "request_id": request.get("request_id"), "status": "preview",
                         "message": "Карта, цель и параметры проверены. Уборка не запущена."}
-            with check_writes_with(self.commands_enabled):
-                result = self.jobs.submit(request, self.cloud, observation, current, allow_commands=self.commands_enabled())
+            def write_allowed():
+                event = ACTIVITY_EVENT.get()
+                if event is not None and (monotonic() - event.monotonic >= 60 or not self.inputs.is_current(event)):
+                    raise Refused("Условия в комнате изменились до отправки задания.")
+                return self.commands_enabled()
+
+            with check_writes_with(write_allowed):
+                result = self.jobs.submit(request, self.cloud, observation, current, allow_commands=write_allowed())
             self.refresh.set()
             return {**result, "request_id": request.get("request_id"),
                     "message": "Ответ на команду получен." if result["status"] == "acknowledged"

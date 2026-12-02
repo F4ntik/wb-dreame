@@ -1,5 +1,6 @@
 """Read eligible Wiren Board controls and hand fresh events to the rule worker."""
 import json
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from itertools import count
@@ -11,6 +12,7 @@ import paho.mqtt.client as mqtt
 from mqtt_namespace import BASE
 
 INPUT_TYPES = frozenset({"switch", "alarm", "pushbutton"})
+ACTIVITY_DEVICE = re.compile(r"dreame_activity_[a-z][a-z0-9_]{0,31}")
 READ_ERRORS = frozenset("rp")
 CATALOG_TOPICS = (
     "/devices/+/meta",
@@ -19,6 +21,10 @@ CATALOG_TOPICS = (
     "/devices/+/controls/+/meta",
     "/devices/+/controls/+/meta/type",
 )
+
+
+def is_activity_ready(device, control):
+    return control == "ready" and ACTIVITY_DEVICE.fullmatch(device) is not None
 
 
 @dataclass(frozen=True)
@@ -291,6 +297,8 @@ class AutomationInputs:
             previous, control.baseline = control.baseline, value
             if previous is None or previous == value:
                 return None
+            if is_activity_ready(device_id, control_id):
+                control.generation = next(self._generations)
             kind = "change"
         if self._catalog_ready and control.subscribed:
             return InputEvent(device_id, control_id, value, kind, time(), received,
@@ -309,6 +317,7 @@ class AutomationInputs:
         return {"device": device_id, "control": control_id, "device_label": device_label,
                 "control_label": control_label, "label": f"{device_label} · {control_label}",
                 "type": control.input_type, "eligible": True, "online": online, "fresh": online,
+                "activity_ready": is_activity_ready(device_id, control_id),
                 "error": "".join(flag for flag in "rwp" if flag in device.error + control.error)}
 
     def channels(self):

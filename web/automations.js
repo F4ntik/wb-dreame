@@ -85,7 +85,8 @@ export function automations(ui) {
     }
     const channel = data.channels.find(item => channelKey(item) === channelKey(trigger));
     const name = channel?.label || (trigger.device + ' · ' + trigger.control);
-    const change = channel?.type === 'pushbutton' ? 'нажатие' : `переход в ${trigger.value}`;
+    const change = channel?.activity_ready ? 'после периода тишины'
+      : channel?.type === 'pushbutton' ? 'нажатие' : `переход в ${trigger.value}`;
     return `${name} · ${change}`;
   }
 
@@ -214,10 +215,12 @@ export function automations(ui) {
       select.value = selected;
     }
     const pushbutton = channel?.type === 'pushbutton';
-    byId('channel-event').hidden = pushbutton;
-    if (pushbutton) fields.value.value = '1';
+    const fixedEvent = pushbutton || channel?.activity_ready === true;
+    byId('channel-event').hidden = fixedEvent;
+    if (fixedEvent) fields.value.value = '1';
     byId('channel-note').textContent = channel?.eligible === false || (selected && !channel) ? 'Выберите другой канал. Этот канал недоступен.'
       : channel && (channel.error || channel.online === false || channel.fresh === false) ? 'Нет свежего сигнала. Правило сможет сработать после восстановления связи с каналом.'
+      : channel?.activity_ready ? 'Запуск после активности, когда в комнате снова тихо и двери разрешают уборку.'
       : pushbutton ? 'Запуск при нажатии кнопки.' : channel ? 'Правило срабатывает после изменения сигнала.'
       : !all.length ? 'Контроллер пока не нашёл доступных переключателей, кнопок и датчиков.'
       : select.options.length === 1 ? 'По этому запросу ничего не найдено.' : '';

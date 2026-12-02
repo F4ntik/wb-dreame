@@ -444,6 +444,10 @@ dialog p { margin: .55rem 0 1rem; }
 .history-map[data-zoomed="true"] { overflow: auto; }
 .history-map-layer { position: relative; margin-inline: auto; }
 .history-map-layer > img, .history-photo-panel img { display: block; width: 100%; height: auto; }
+.history-route-progress { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.history-route-progress > path {
+  fill: none; stroke: #087cdd; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
 .history-map-message { border-radius: 12px; padding: 1.5rem 1rem; background: var(--subtle); color: var(--muted); font-size: .88rem; }
 .history-retry { margin-top: .5rem; font-size: .82rem; }
 .history-nav { display: flex; align-items: center; justify-content: space-between; gap: .55rem; margin-top: auto; border-top: 1px solid var(--border); padding: .65rem 1.2rem; font-size: .81rem; }
