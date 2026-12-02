@@ -290,7 +290,7 @@
         </form>
       </section>
       <div id="scenario-panel" class="scenario-layout">
-        <section class="card saved-scene" aria-labelledby="entrance-title">
+        <section id="entrance-card" class="card saved-scene" aria-labelledby="entrance-title" hidden>
           <span class="feature-icon" data-icon="entrance" aria-hidden="true"></span>
           <p class="scene-origin muted">Сценарий контроллера</p>
           <h3 id="entrance-title">Песок у входа</h3>
@@ -303,6 +303,7 @@
           <div class="scenario-buttons">
             <button id="entrance-apply" class="primary" type="button" hidden>Подготовить уборку</button>
             <button id="entrance-edit" type="button" disabled>Настроить</button>
+            <button id="entrance-delete" type="button" disabled>Удалить</button>
           </div>
         </section>
         <section class="card cloud-scenes" aria-labelledby="dreame-scenes-title">
@@ -314,6 +315,12 @@
           <div id="scene-items" class="scene-items"></div>
         </section>
       </div>
+      <details id="entrance-templates" hidden>
+        <summary>Шаблоны WB</summary>
+        <p class="muted field-hint">Обведите участок у двери, чтобы сохранить свой сценарий зональной уборки.</p>
+        <button id="entrance-add" type="button" disabled>Настроить «Песок у входа»</button>
+        <p id="entrance-template-note" class="muted field-hint" hidden>Для выбора зоны нужна карта пылесоса.</p>
+      </details>
       <p id="scene-message" class="job-result" role="status" hidden></p>
     </div>
     <div id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>

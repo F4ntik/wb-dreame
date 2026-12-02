@@ -92,6 +92,11 @@
 .scenario-layout, .settings-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0,.88fr) minmax(0,1.12fr); align-items: start; }
 .saved-scene, .cloud-scenes, .settings-card, .schedule-card { padding: clamp(1rem,2vw,1.45rem); }
 .saved-scene { background: var(--accent-bg); border-color: var(--accent-border); }
+#entrance-card[hidden] + .cloud-scenes { grid-column: 1 / -1; }
+#entrance-delete { color: var(--danger-ink); }
+#entrance-templates { margin-top: .75rem; }
+#entrance-templates summary { width: fit-content; cursor: pointer; }
+#entrance-templates button { margin-top: .4rem; }
 .feature-icon { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--accent-border); border-radius: 14px; color: var(--accent); background: var(--surface); }
 .feature-icon .ui-glyph { width: 27px; height: 27px; }
 .scene-origin { margin: 1.3rem 0 .25rem; font-size: .76rem; }

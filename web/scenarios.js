@@ -20,6 +20,8 @@ export function scenarios(ui) {
   let entrance, editor, loadedFor, pending = false;
   const status = byId('entrance-editor-status');
   const values = byId('entrance-values');
+  const card = byId('entrance-card'), templates = byId('entrance-templates');
+  const add = byId('entrance-add'), remove = byId('entrance-delete');
 
   function report(text, error = false) {
     if (editor) status.textContent = text;
@@ -29,8 +31,14 @@ export function scenarios(ui) {
   }
   function render() {
     const online = ui.online(), map = ui.map();
-    if (!online) loadedFor = null;
+    const source = online ? map?.revision || 'waiting-map' : 'offline';
     const disabled = !online || !map || ui.busy() || pending;
+    const saved = entrance?.status === 'ready' || entrance?.status === 'stale';
+    card.hidden = !saved;
+    templates.hidden = entrance?.status !== 'empty';
+    add.disabled = disabled || Boolean(editor);
+    remove.disabled = !saved || ui.busy() || pending || Boolean(editor);
+    byId('entrance-template-note').hidden = online && Boolean(map);
     apply.hidden = entrance?.status !== 'ready';
     apply.disabled = disabled || !entrance || Boolean(editor);
     edit.disabled = disabled || !entrance;
@@ -39,7 +47,7 @@ export function scenarios(ui) {
     save.disabled = disabled || !editor || (!clear && !ui.zones()?.length);
     byId('entrance-cancel').disabled = pending;
     if (host.hidden) return;
-    refresh.disabled = !online || ui.busy() || pending;
+    refresh.disabled = ui.busy() || pending;
     const startBlock = ui.startBlock();
     const startText = startBlock || defaultStartHint;
     if (startHint.textContent !== startText) startHint.textContent = startText;
@@ -64,10 +72,10 @@ export function scenarios(ui) {
       const readings = ui.tuningValues(entrance.settings);
       values.querySelectorAll('dd').forEach((field, index) => { field.textContent = readings[index]; });
     }
-    if (!disabled && loadedFor !== map.revision) void load(false);
+    if (!pending && !ui.busy() && loadedFor !== source) void load(false);
   }
-  async function run(work, clearMessage = true) {
-    if (pending || ui.busy() || !ui.online()) return;
+  async function run(work, clearMessage = true, local = false) {
+    if (pending || ui.busy() || (!local && !ui.online())) return;
     pending = true;
     if (clearMessage) report('');
     render();
@@ -77,12 +85,13 @@ export function scenarios(ui) {
     finally { pending = false; render(); }
   }
   async function load(clearMessage = true) {
-    if (pending || ui.busy() || !ui.online()) return;
-    loadedFor = ui.map()?.revision;
+    if (pending || ui.busy()) return;
+    loadedFor = ui.online() ? ui.map()?.revision || 'waiting-map' : 'offline';
     await run(async () => {
       list.textContent = 'Загружаем сценарии…';
       try { entrance = await fetchScenario('entrance'); }
       catch { entrance = null; report('Не удалось прочитать сценарий контроллера. Нажмите «Обновить».', true); }
+      if (!ui.online()) { list.textContent = 'Для чтения сценариев Dreamehome нужна связь с роботом.'; return; }
       let items;
       try { ({items} = await fetchScenario('shortcuts')); }
       catch { list.textContent = 'Не удалось прочитать список. Нажмите «Обновить».'; return; }
@@ -109,7 +118,7 @@ export function scenarios(ui) {
         list.append(button);
       }
       if (!items.length) list.textContent = 'В Dreamehome пока нет сценариев.';
-    }, clearMessage);
+    }, clearMessage, true);
   }
   document.addEventListener('dreame:view', render);
   refresh.addEventListener('click', () => load());
@@ -139,7 +148,7 @@ export function scenarios(ui) {
     const returnHere = !byId('view-map').hidden || !host.hidden;
     if (returnHere) byId('tab-scenarios').click();
     report(message, !sameMap);
-    if (returnHere) requestAnimationFrame(() => (edit.disabled ? byId('tab-scenarios') : edit).focus({preventScroll:true}));
+    if (returnHere) requestAnimationFrame(() => (card.hidden ? templates.querySelector('summary') : edit).focus({preventScroll:true}));
   }
   async function saveEditor() {
     if (!editor) return;
@@ -161,6 +170,20 @@ export function scenarios(ui) {
     });
   }
   edit.addEventListener('click', () => openEntrance(true));
+  add.addEventListener('click', () => openEntrance(true));
+  remove.addEventListener('click', () => run(async () => {
+    const version = entrance.version;
+    if (!await ui.confirm('Удалить «Песок у входа»?', 'С контроллера будут удалены зоны и параметры этого сценария. Создать его заново можно в шаблонах WB.', 'Удалить', true)) return;
+    try {
+      entrance = await fetchScenario('entrance', {action:'delete', version});
+    } catch (error) {
+      entrance = await fetchScenario('entrance');
+      throw error;
+    }
+    templates.open = false;
+    report('Сценарий удалён.');
+    requestAnimationFrame(() => templates.querySelector('summary').focus({preventScroll:true}));
+  }, true, true));
   apply.addEventListener('click', () => openEntrance(false));
   save.addEventListener('click', saveEditor);
   byId('entrance-cancel').addEventListener('click', () => endEditor('Изменения отменены.'));

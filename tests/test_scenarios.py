@@ -108,3 +108,15 @@ class ScenariosTest(unittest.TestCase):
         clear["version"] = store.view("one", self.plan)["version"]
         self.assertEqual(store.save("one", self.plan, self.plan, clear)["status"], "empty")
         self.assertFalse(path.exists())
+
+    def test_delete_uses_saved_version_even_without_robot_or_map(self):
+        path = Path(self.dir.name) / "entrance.json"
+        store = Entrance(path)
+        body = {"version": None, "zones": [[0, 0, 200, 200]], "map_id": 12, "revision": self.plan["revision"]}
+        first = store.save("one", self.plan, self.plan, body)
+        updated = store.save("one", self.plan, self.plan, {**body, "version": first["version"], "settings": {"water": 3}})
+        with self.assertRaises(Refused):
+            store.save(None, None, None, {"action": "delete", "version": first["version"]})
+        self.assertEqual(store.view("one", self.plan), updated)
+        self.assertEqual(store.save(None, None, None, {"action": "delete", "version": updated["version"]})["status"], "empty")
+        self.assertFalse(path.exists())

@@ -91,6 +91,12 @@ class Entrance:
         return result
 
     def save(self, device_id, plan, displayed, data):
+        if set(data) == {"action", "version"} and data["action"] == "delete":
+            item = self._read()
+            if item is None or data["version"] != _fingerprint(item):
+                raise Refused("Сценарий уже изменили. Проверьте его перед удалением.")
+            self.path.unlink()
+            return {"version": None, "status": "empty"}
         if not device_id or not plan or not displayed:
             raise Refused("Дождитесь связи с пылесосом и его карты.")
         clear = set(data) == {"action", "version", "map_id", "revision"} and data["action"] == "clear"
