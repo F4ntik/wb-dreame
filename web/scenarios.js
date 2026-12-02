@@ -2,7 +2,7 @@ import { glyph } from './views.js';
 
 const byId = id => document.getElementById(id);
 
-async function fetchScenario(path, body) {
+export async function fetchScenario(path, body) {
   const options = {cache: 'no-store', signal: AbortSignal.timeout(20000)};
   if (body) Object.assign(options, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Dreame-Request': '1'},
     body: JSON.stringify(body)});
@@ -86,6 +86,7 @@ export function scenarios(ui) {
       let items;
       try { ({items} = await fetchScenario('shortcuts')); }
       catch { list.textContent = 'Не удалось прочитать список. Нажмите «Обновить».'; return; }
+      ui.shortcutsLoaded(items);
       list.replaceChildren();
       for (const scene of items) {
         const button = document.createElement('button');

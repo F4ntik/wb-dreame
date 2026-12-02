@@ -15,7 +15,7 @@
   "limited": true,
   "properties": {
     "poll_seconds": {"type": "integer", "title": "Интервал опроса, с", "default": 30, "minimum": 15, "maximum": 300, "propertyOrder": 1},
-    "allow_commands": {"type": "boolean", "title": "Разрешить запуск и команды движения с панели", "description": "При выключенном флаге можно смотреть карту, выбирать помещения и проверять задания.", "default": false, "format": "checkbox", "propertyOrder": 2},
+    "allow_commands": {"type": "boolean", "title": "Разрешить управление пылесосом", "description": "Разрешает команды с панели и запуск по включённым правилам WB. Просмотр и проверка задания доступны всегда.", "default": false, "format": "checkbox", "propertyOrder": 2},
     "panel_navigation": {
       "type": "string",
       "title": "Разделы панели пылесоса",

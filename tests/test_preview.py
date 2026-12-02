@@ -116,6 +116,7 @@ class PreviewTest(unittest.TestCase):
             account = {"model": model} if model else {}
             with (self.subTest(model=model), patch.dict("os.environ", {"CREDENTIALS_DIRECTORY": "."}),
                   patch("bridge.signal.signal"), patch("bridge.start_ui"), patch("bridge.Jobs"),
+                  patch("bridge.Automations"), patch("bridge.AutomationInputs"),
                   patch("bridge.lock_namespace"), patch("bridge.RetainedSession") as session,
                   patch("bridge.read", side_effect=[DEFAULT, account])):
                 bridge = Bridge()

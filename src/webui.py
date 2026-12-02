@@ -2,6 +2,7 @@
 import json
 import mimetypes
 import re
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -9,6 +10,7 @@ from shutil import chown
 from urllib.parse import urlsplit
 
 from config import STATE, Refused
+from automations import AutomationConflict
 from product_photos import SOURCES, ProductPhotos
 
 
@@ -64,6 +66,12 @@ class Handler(BaseHTTPRequestHandler):
             except Refused as exc:
                 self.reply(409, {"message": str(exc)})
             return
+        if path == "/dreame/api/automations":
+            try:
+                self.reply(200, self.server.bridge.web_automations())
+            except (OSError, sqlite3.Error):
+                self.reply(503, {"message": "Не удалось прочитать правила на контроллере."})
+            return
         shortcuts = re.fullmatch(r"/dreame/api/shortcuts(?:/([1-9][0-9]{0,2}))?", path)
         if shortcuts:
             try:
@@ -118,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         if path not in ("/dreame/api/job", "/dreame/api/preview", "/dreame/api/preference", "/dreame/api/underlay",
-                        "/dreame/api/schedules", "/dreame/api/entrance"):
+                        "/dreame/api/schedules", "/dreame/api/entrance", "/dreame/api/automations"):
             self.reply(404, {"status": "error", "message": "Действие не найдено"})
             return
         try:
@@ -148,7 +156,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"status": "error", "message": "Проверьте формат задания"})
             return
         try:
-            if path.endswith("/entrance"):
+            if path.endswith("/automations"):
+                outcome = self.server.bridge.web_automations(request)
+            elif path.endswith("/entrance"):
                 outcome = self.server.bridge.web_entrance(request)
             elif path.endswith("/underlay"):
                 outcome = self.server.bridge.web_adjust(request)
@@ -160,12 +170,16 @@ class Handler(BaseHTTPRequestHandler):
                 outcome = self.server.bridge.web_job(request, preview=path.endswith("/preview"))
             status = 409 if path.endswith("/preference") and outcome.get("status") != "confirmed" else 200
             self.reply(status, outcome)
+        except AutomationConflict as exc:
+            self.reply(409, {"status": "conflict", "message": str(exc)})
         except Refused as exc:
-            self.reply(409, {"status": "refused", "message": str(exc)})
+            self.reply(400 if path.endswith("/automations") else 409, {"status": "refused", "message": str(exc)})
         except WebConflict as exc:
             self.reply(503, {"status": "unavailable", "message": str(exc)})
         except Exception:
-            self.reply(503, {"status": "unknown", "message": "Ответ робота не подтверждён. Проверьте его состояние."})
+            message = ("Не удалось завершить операцию с правилом. Обновите список."
+                       if path.endswith("/automations") else "Ответ робота не подтверждён. Проверьте его состояние.")
+            self.reply(503, {"status": "unknown", "message": message})
 
 
 def start_ui(bridge, directory=Path("/usr/share/wb-mqtt-dreame/web"),

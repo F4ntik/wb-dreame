@@ -86,7 +86,7 @@
 .room-list button { min-height: 44px; padding: .35rem .5rem; }
 .room-list .room-swatch { width: 1rem; height: 1rem; }
 .job-heading { margin-bottom: .3rem; }
-.job-card.editing-entrance .job-heading { margin-bottom: .95rem; }
+.job-card.editing-saved-zones .job-heading { margin-bottom: .95rem; }
 #submit-hint { margin: .42rem 0 .2rem; }
 #entrance-editor-actions .primary { flex: 1 1 auto; }
 .scenario-layout, .settings-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0,.88fr) minmax(0,1.12fr); align-items: start; }
@@ -113,6 +113,55 @@
 #confirmation[data-destructive="true"] #confirmation-accept { background: var(--danger-action); border-color: var(--danger-action); color: var(--button-text-color); }
 #confirmation[data-destructive="true"] #confirmation-accept:hover:not(:disabled) { background: var(--danger-action-hover); border-color: var(--danger-action-hover); }
 #confirmation { box-shadow: 0 18px 52px var(--shadow-color); }
+#automations {
+  margin-bottom: 1rem;
+  padding: clamp(.85rem,2vw,1.3rem);
+  overflow-wrap: anywhere;
+}
+#automation-list { display: grid; gap: .55rem; margin-block: .6rem; }
+#automation-list:empty { display: none; }
+#automation-add { margin-top: .5rem; }
+.automation-rule, #automation-form { border: 1px solid var(--border); border-radius: 12px; padding: .7rem; }
+.automation-rule-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .7rem; }
+.automation-rule-heading h4, #automation-editor-title { margin: 0; font-size: 1rem; }
+.automation-rule p, .automation-rule-heading span { font-size: .83rem; margin: .25rem 0 0; }
+.automation-rule > .job-result { margin-top: .55rem; }
+.automation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .65rem; }
+.automation-actions button { font-size: .83rem; }
+.automation-actions p { flex-basis: 100%; margin: 0; }
+#automation-form { max-width: 46rem; margin-top: .75rem; background: var(--subtle); }
+#automation-form header { margin-bottom: .75rem; }
+#automation-fields { display: grid; gap: .75rem; }
+#automation-fields fieldset { margin: 0; }
+#automation-form .segmented, #automation-form .schedule-days { width: 100%; max-width: 26rem; }
+.automation-segmented { grid-template-columns: repeat(2, minmax(0,1fr)); }
+#automation-form .automation-targets { max-width: 100%; grid-template-columns: repeat(3,minmax(0,1fr)) minmax(9rem,1.35fr); }
+#automation-shortcuts { max-width: 30rem; }
+#automation-shortcut-note { margin: .4rem 0 0; }
+#automation-time, #automation-channel { margin-top: .6rem; }
+#automation-timezone { margin: .35rem 0 .55rem; }
+.automation-parameters, .automation-channel-pick { display: grid; gap: .45rem .65rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); }
+.automation-field { display: grid; min-width: 0; gap: .15rem; align-content: start; font-size: .83rem; font-weight: 630; }
+.automation-field :is(input, select) {
+  width: 100%; min-width: 0; min-height: 44px; padding: .35rem .5rem; border: 1px solid var(--control-border);
+  border-radius: 9px; background: var(--input-background); color: var(--input-color); font-weight: 450;
+}
+#automation-time > .automation-parameters { max-width: 31rem; grid-template-columns: minmax(7rem,.68fr) minmax(0,1.32fr); }
+#automation-target-note { margin: .45rem 0; }
+#automation-target-note:empty { margin: 0; }
+#automation-rooms { display: flex; flex-wrap: wrap; gap: .4rem; }
+#automation-rooms button { display: inline-flex; min-width: 0; align-items: center; gap: .35rem; padding: .35rem .55rem; text-align: left; }
+#automation-rooms button[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent); }
+.automation-order { min-width: 1.25rem; padding: .05rem .2rem; border-radius: 1rem; text-align: center; color: var(--primary-ink); background: var(--primary-color); }
+#automation-genius { max-width: 18rem; margin-bottom: .45rem; }
+#automation-tuning-note { margin: .4rem 0 0; }
+@media (max-width: 560px) {
+  #automation-form .automation-targets { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .automation-field :is(input,select) { font-size: 1rem; }
+}
+@media (max-width: 430px) {
+  #automation-time > .automation-parameters { grid-template-columns: minmax(0,1fr); }
+}
 .journal-followup { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .55rem 1rem; padding: .78rem .9rem; background: var(--subtle); border-radius: 12px; }
 .journal-followup h3 { font-size: 1rem; }
 .journal-followup p { margin: .22rem 0 0; font-size: .81rem; }

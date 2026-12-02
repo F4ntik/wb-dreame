@@ -12,6 +12,7 @@ if [ "$1" = purge ]; then
             rm -f "$d/state/session.json" "$d/state/jobs.sqlite3" "$d/state/jobs.sqlite3-journal" "$d/state/underlay-alignment.json" "$d/state/underlay-footprint.json"
             rm -f "$d/state/mqtt-owner.json" "$d/state/mqtt-legacy-preview17"
             rm -f "$d/state/room-names.json" "$d/state/entrance.json"
+            rm -f "$d/state/automations.sqlite3" "$d/state/automations.sqlite3-journal" "$d/state/automations.sqlite3-shm" "$d/state/automations.sqlite3-wal"
             photos="$d/state/product-photos-v1"
             if [ -d "$photos" ] && [ ! -L "$photos" ]; then
                 rm -f "$photos"/*.webp "$photos"/*.tmp

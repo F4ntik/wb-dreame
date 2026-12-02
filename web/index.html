@@ -76,7 +76,7 @@
               <label><input type="radio" name="target" form="job-form" value="zone"><span>Зоны</span></label>
             </div>
           </fieldset>
-          <strong id="map-editor-mode" class="map-editor-mode" hidden><span data-icon="edit" aria-hidden="true"></span>Песок у входа</strong>
+          <strong id="map-editor-mode" class="map-editor-mode" hidden><span data-icon="edit" aria-hidden="true"></span><span id="map-editor-label">Песок у входа</span></strong>
           <button id="map-layers" class="tool-button" aria-expanded="false" aria-controls="map-layers-panel" type="button" hidden><span data-icon="layers" aria-hidden="true"></span>Слои</button>
         </div>
         <div id="map-layers-panel" class="map-layers-panel" hidden>
@@ -183,6 +183,11 @@
             <button id="entrance-cancel" type="button">Отмена</button>
             <p id="entrance-editor-status" class="muted field-hint" role="status"></p>
           </div>
+          <div id="automation-map-actions" class="automation-actions" hidden>
+            <button id="automation-map-accept" type="button" class="primary">Применить зоны</button>
+            <button id="automation-map-cancel" type="button">Вернуться без изменений</button>
+            <p id="automation-map-note" class="muted field-hint" role="status"></p>
+          </div>
           <button id="submit-job" type="submit" class="primary" disabled>Проверить задание</button>
           <p id="submit-hint" class="muted field-hint">Робот должен быть на связи.</p>
         </form>
@@ -198,6 +203,91 @@
 
     <div id="view-scenarios" role="tabpanel" aria-labelledby="tab-scenarios" hidden>
       <h2 class="sr-only">Сценарии</h2>
+      <section id="automations" class="card" aria-labelledby="automation-title">
+        <div class="section-heading">
+          <h3 id="automation-title">Автоматизации WB</h3>
+          <button type="button" id="automation-refresh" class="tool-button"><span data-icon="refresh" aria-hidden="true"></span>Обновить</button>
+        </div>
+        <p id="automation-note" class="muted field-hint" role="status">Загружаем правила с контроллера…</p>
+        <p id="automation-result" class="job-result" role="status" hidden></p>
+        <div id="automation-list"></div>
+        <button id="automation-add" type="button" class="primary" disabled>Добавить правило</button>
+
+        <form id="automation-form" aria-labelledby="automation-editor-title" hidden>
+          <header>
+            <h4 id="automation-editor-title"></h4>
+            <p class="muted field-hint">Правило сохранится выключенным.</p>
+          </header>
+          <fieldset id="automation-fields" aria-label="Настройка правила">
+            <label class="automation-field">Название<input name="name" type="text" autocomplete="off" maxlength="64" required placeholder="Например, уборка после завтрака"></label>
+            <fieldset>
+              <legend>Когда</legend>
+              <div class="segmented automation-segmented">
+                <label><input type="radio" name="trigger" value="time" checked><span>По времени</span></label>
+                <label><input type="radio" name="trigger" value="channel"><span>По сигналу WB</span></label>
+              </div>
+              <div id="automation-time">
+                <div class="automation-parameters">
+                  <label class="automation-field">Время запуска<input name="time" type="time" value="09:00"></label>
+                  <label class="automation-field">Часовой пояс<select name="clock" aria-describedby="automation-timezone"></select></label>
+                </div>
+                <p id="automation-timezone" class="muted field-hint"></p>
+                <fieldset>
+                  <legend>Дни недели</legend>
+                  <div class="schedule-days" id="automation-weekdays"></div>
+                </fieldset>
+              </div>
+              <div id="automation-channel" hidden>
+                <div class="automation-channel-pick">
+                  <label class="automation-field">Поиск по каналам<input name="channel_search" type="search" placeholder="Устройство или канал" autocomplete="off"></label>
+                  <label class="automation-field">Канал WB<select name="channel"></select></label>
+                </div>
+                <p id="automation-channel-note" class="muted field-hint"></p>
+                <div class="automation-parameters">
+                  <label id="automation-channel-event" class="automation-field">Событие<select name="value"><option value="1">Включение (1)</option><option value="0">Выключение (0)</option></select></label>
+                  <label class="automation-field">Пауза между запусками, мин<input name="cooldown" type="number" min="1" max="1440" step="1" value="30"></label>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Что убрать</legend>
+              <div class="segmented automation-targets">
+                <label><input type="radio" name="kind" value="all" checked><span>Вся карта</span></label>
+                <label><input type="radio" name="kind" value="rooms"><span>Комнаты</span></label>
+                <label><input type="radio" name="kind" value="zone"><span>Зоны</span></label>
+                <label><input type="radio" name="kind" value="shortcut"><span>Сценарий Dreamehome</span></label>
+              </div>
+              <p id="automation-target-note" class="muted field-hint" role="status"></p>
+              <button id="automation-current-map" type="button" hidden>Выбрать на текущей карте</button>
+              <div id="automation-rooms" role="group" aria-label="Комнаты в порядке уборки" hidden></div>
+              <button id="automation-pick-zones" type="button" hidden>Выбрать зоны на карте</button>
+              <div id="automation-shortcuts" hidden>
+                <label class="automation-field">Сценарий<select name="shortcut"></select></label>
+                <p id="automation-shortcut-note" class="muted field-hint" role="status"></p>
+                <div class="automation-actions">
+                  <button id="automation-shortcut-refresh" type="button">Обновить список сценариев</button>
+                  <button id="automation-shortcut-accept" type="button" hidden>Использовать новую версию</button>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Параметры</legend>
+              <label id="automation-genius" class="automation-field" hidden>CleanGenius<select name="genius"><option value="0">Выключен</option><option value="1">Обычная уборка</option><option value="2">Глубокая уборка</option></select></label>
+              <div id="automation-tuning" class="automation-parameters" hidden></div>
+              <p id="automation-tuning-note" class="muted field-hint"></p>
+            </fieldset>
+          </fieldset>
+          <div id="automation-conflict" class="job-result" data-error="true" hidden>
+            <p id="automation-conflict-note" role="status"></p>
+            <div class="automation-actions"><button id="automation-conflict-open" type="button"></button></div>
+          </div>
+          <p id="automation-form-result" class="job-result" role="status" hidden></p>
+          <div class="automation-actions">
+            <button id="automation-save" type="submit" class="primary">Сохранить</button>
+            <button id="automation-cancel" type="button">Отмена</button>
+          </div>
+        </form>
+      </section>
       <div id="scenario-panel" class="scenario-layout">
         <section class="card saved-scene" aria-labelledby="entrance-title">
           <span class="feature-icon" data-icon="entrance" aria-hidden="true"></span>

@@ -2,11 +2,15 @@
 import logging
 import os
 import signal
+import sqlite3
 import threading
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
-from time import time
+from time import monotonic, time
 
+from automation_inputs import AutomationInputs
+from automations import MAX_EVENT_AGE, AutomationConflict, Automations
 from config import CONFIG, DATA, MODELS, STATE, Refused, read, validate
 from entrance import Entrance
 from history_map import history_position, render_history
@@ -42,6 +46,8 @@ class Bridge:
         self.allow_commands = False
         self.panel_navigation = "auto"
         self.jobs = None
+        self.automations = None
+        self.inputs = None
         self.underlay = Underlay(DATA)
         self.room_names = RoomNames()
         self.entrance = Entrance(STATE / "entrance.json")
@@ -229,6 +235,57 @@ class Bridge:
                 result.update(map_id=displayed["id"], revision=displayed["revision"])
             return result
 
+    def automation_map(self):
+        state = self.latest
+        return self.display_map(state["map"])[0] if state["online"] else None
+
+    def automation_channel_allowed(self, device, control, value):
+        channel = self.inputs.channel(device, control)
+        return bool(channel and channel["online"] and channel["eligible"]
+                    and (channel["type"] != "pushbutton" or value == 1))
+
+    def automation_job(self, request, preview):
+        if not preview and not (self.mqtt and self.mqtt.ready):
+            raise Refused("Нет связи с локальным MQTT. Задание пропущено.")
+        try:
+            return self.web_job(request, preview)
+        except WebConflict as exc:
+            raise Refused(str(exc)) from exc
+
+    def web_automations(self, request=None):
+        if request is not None:
+            if request.get("op") == "enable" and request.get("enabled") is True and not self.commands_enabled():
+                raise AutomationConflict("Чтобы включить правило, разрешите управление в настройках драйвера.")
+            return self.automations.change(request)
+        local = datetime.now().astimezone()
+        return {**self.automations.list_rules(), "channels": self.inputs.channels(),
+                "timezone": self.local_timezone, "controller_time": local.isoformat(timespec="minutes"),
+                "allow_commands": self.commands_enabled()}
+
+    def wait_for_poll(self, seconds):
+        deadline = monotonic() + seconds
+        while not self.halt.is_set():
+            try:
+                self.automations.tick()
+                events = self.inputs.drain()
+                watched = self.automations.enabled_inputs() if events else ()
+                for event in events:
+                    if self.halt.is_set():
+                        return
+                    if ((event.device, event.control, event.value) in watched
+                            and monotonic() - event.monotonic < MAX_EVENT_AGE and self.inputs.is_current(event)):
+                        at = datetime.fromtimestamp(event.timestamp).astimezone()
+                        self.automations.channel_changed(event.device, event.control, event.value, now=at)
+                self.automation_error = None
+            except (OSError, sqlite3.Error) as exc:
+                error = type(exc).__name__
+                if self.automation_error != error:
+                    logging.warning("Не удалось обработать правила WB (%s)", error)
+                    self.automation_error = error
+            remaining = deadline - monotonic()
+            if remaining <= 0 or self.refresh.wait(min(remaining, 2)):
+                return
+
     def web_adjust(self, request):
         with self.io_lock:
             plan = self.latest.get("map")
@@ -374,11 +431,18 @@ class Bridge:
             logging.warning("%s", exc)
             aliases = {}
         self.room_names = RoomNames(account.get("did", ""), aliases, ROOM_CATALOG)
+        self.inputs = AutomationInputs()
+        self.automations = Automations(STATE, self.room_names.device_id, self.automation_map,
+                                       self.automation_job, channel_allowed=self.automation_channel_allowed)
+        self.automation_error = None
+        timezone_path = str(Path("/etc/localtime").resolve()).partition("/zoneinfo/")[2]
+        self.local_timezone = timezone_path or datetime.now().astimezone().tzname()
         signal.signal(signal.SIGTERM, self.stop)
         signal.signal(signal.SIGINT, self.stop)
         failures = 0
         server = start_ui(self)
         try:
+            self.inputs.start()
             while not self.halt.is_set():
                 self.refresh.clear()
                 if not self.mqtt or not self.mqtt.ready:
@@ -388,10 +452,11 @@ class Bridge:
                         status = str(exc) if isinstance(exc, Refused) else "Локальный MQTT недоступен"
                         if self.latest["state"] != status:
                             logging.warning("%s", status)
-                        self.mqtt.close()
+                        if self.mqtt:
+                            self.mqtt.close()
                         self.mqtt = None
                         self.offline(status)
-                        self.refresh.wait(5)
+                        self.wait_for_poll(5)
                         continue
                 delay = config["poll_seconds"]
                 if not account:
@@ -414,8 +479,9 @@ class Bridge:
                                 self.cloud = None
                         failures = min(4, failures + 1)
                         delay = max(delay, 30 * 2**failures)
-                self.refresh.wait(delay)
+                self.wait_for_poll(delay)
         finally:
+            self.inputs.close()
             server.shutdown()
             server.server_close()
             if self.mqtt:

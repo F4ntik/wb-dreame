@@ -2,6 +2,7 @@ import { adjustUnderlay, cleaningCoverage, dragZone, jobBlock, jobRequest, liveR
   preferenceRequest, rectanglePaths, requestIdentity, roomStatusLabels, safeMapSvg, svgNS, underlayInfo, underlayUrl, zoneHitsNoGo, zoneInBounds,
   zoneHandleLayout, zoneListInBounds, zoneMeasurePlacement, zoneMeasures, zoneProblem, zoneResizeCursor } from './controls.js';
 import { scenarios } from './scenarios.js';
+import { automations } from './automations.js';
 import { confirmMessage, glyph, initViews, mapRobotIcon, panelNavigation, robotToDockScale, turnRobotIcon } from './views.js';
 import { resourceWidget } from './resources.js';
 import { historyRows, historyView } from './history.js';
@@ -111,6 +112,7 @@ const cleanGeniusLabels = ['Выключен', 'Обычная уборка', '�
 
 let telemetry = {};
 let scenarioPanel;
+let automationPanel;
 let pollTimer;
 let polling = false;
 let map = null;
@@ -455,16 +457,21 @@ function renderZoneFields(drawZone) {
 function renderJob() {
   if (modal.open) checkJobConfirmation?.();
   scenarioPanel?.render();
-  const editing = scenarioPanel?.editing() || false;
-  byId('job-title').closest('.job-card').classList.toggle('editing-entrance', editing);
-  label(byId('map-title'), editing ? 'Песок у входа' : 'Карта уборки');
-  label(byId('job-title'), editing ? 'Настройки сценария' : 'Задание уборки');
+  automationPanel?.render();
+  const entranceEditor = scenarioPanel?.editing() || false;
+  const automationEditor = automationPanel?.mapEditing() || false;
+  const editing = entranceEditor || automationEditor;
+  byId('job-title').closest('.job-card').classList.toggle('editing-saved-zones', editing);
+  const mapTitle = automationEditor ? 'Зоны автоматизации' : entranceEditor ? 'Песок у входа' : 'Карта уборки';
+  label(byId('map-title'), mapTitle);
+  label(byId('map-editor-label'), mapTitle);
+  label(byId('job-title'), automationEditor ? 'Зоны для правила' : entranceEditor ? 'Настройки сценария' : 'Задание уборки');
   targetSelector.hidden = editing;
   targetSelector.disabled = !map;
   byId('map-editor-mode').hidden = !editing;
   byId('room-choices').hidden = target !== 'rooms' || !map || editing;
   byId('to-job').hidden = !map;
-  label(byId('to-job'), editing ? 'К сохранению ↓' : 'К заданию ↓');
+  label(byId('to-job'), automationEditor ? 'К выбору зон ↓' : entranceEditor ? 'К сохранению ↓' : 'К заданию ↓');
   jobMode.hidden = editing || cleaningMode.hidden;
   if (!jobMode.hidden) {
     const reading = cleanGenius === null ? 'нет данных' : cleanGeniusText();
@@ -472,14 +479,15 @@ function renderJob() {
   }
   label(byId('tuning-title'), editing ? 'Параметры сценария' : 'Параметры задания');
   label(byId('tuning-hint'), editing ? 'Сохраняются на контроллере. «Как у робота» использует настройки на момент запуска.' : 'Действуют для этого запуска.');
-  byId('entrance-editor-actions').hidden = !editing;
+  byId('entrance-editor-actions').hidden = !entranceEditor;
+  byId('automation-map-actions').hidden = !automationEditor;
   const drawZone = target === 'zone';
   if (!drawZone) stopZoneDrag();
   mapHost.dataset.mode = target;
   mapHost.tabIndex = drawZone && map ? 0 : -1;
   byId('zone-fields').hidden = !drawZone;
   renderZoneFields(drawZone);
-  byId('tuning').hidden = !editing && (target === 'all' || cleanGenius > 0);
+  byId('tuning').hidden = automationEditor || (!entranceEditor && (target === 'all' || cleanGenius > 0));
   for (const id of selects) {
     const field = byId(id);
     field.dataset.custom = String(field.value !== (id === 'repeats' ? '1' : ''));
@@ -507,7 +515,7 @@ function renderJob() {
   const writable = telemetry.allow_commands === true;
   const startReason = jobBlock(telemetry, 'start', !writable);
   const actions = Object.keys(motionLabels).filter(action => !jobBlock(telemetry, action));
-  submit.disabled = Boolean(startReason) || busy || Boolean(drag) || Boolean(preferenceBusy) || !prepared();
+  submit.disabled = editing || Boolean(startReason) || busy || Boolean(drag) || Boolean(preferenceBusy) || !prepared();
   label(submit, writable ? 'Начать уборку' : 'Проверить задание');
   label(byId('submit-hint'), preferenceBusy ? 'Ждём ответа о сохранении настройки.' :
     telemetry.online === true && !map ? 'Для задания нужна сохранённая карта.' :
@@ -547,6 +555,7 @@ function replaceMap(next) {
     draftMap = {id: map.id, revision: map.revision};
     if (notice.dataset.draft) notice.hidden = true;
     scenarioPanel?.mapChanged();
+    automationPanel?.mapChanged();
     rooms.clear();
     clearAlignmentZone('Карта обновилась. Выберите зону заново.');
     underlayKey = '';
@@ -979,7 +988,7 @@ underlayToggle.addEventListener('change', showUnderlay);
 underlayOpacity.addEventListener('input', showUnderlay);
 
 function toggleRoom(key) {
-  if (scenarioPanel?.editing() || !map || !Object.hasOwn(map.rooms, key)) return;
+  if (scenarioPanel?.editing() || automationPanel?.mapEditing() || !map || !Object.hasOwn(map.rooms, key)) return;
   const id = Number(key);
   if (rooms.has(id)) rooms.delete(id);
   else rooms.add(id);
@@ -1606,7 +1615,7 @@ async function send(action, scenario = null) {
   const feedback = scenario?.report ?? notify;
   const job = scenario?.job ?? prepared(action);
   const preview = action === 'start' && telemetry.allow_commands !== true;
-  if (busy || preferenceBusy ||
+  if (busy || preferenceBusy || automationPanel?.mapEditing() ||
       !job || (job.kind === 'zone' && drag)) return;
   const reason = jobBlock(telemetry, action, preview);
   if (reason) {
@@ -1677,7 +1686,7 @@ forgetRequest.addEventListener('click', async () => {
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (scenarioPanel?.editing()) void scenarioPanel.saveEditor();
-  else void send('start');
+  else if (!automationPanel?.mapEditing()) void send('start');
 });
 motion.addEventListener('click', event => {
   const action = event.target.closest('button[data-action]')?.dataset.action;
@@ -1685,26 +1694,36 @@ motion.addEventListener('click', event => {
 });
 
 if (retry) notify('Исход предыдущей команды неизвестен. Повтор с теми же параметрами сохранит её номер.', true);
+const manualJobLocked = () => busy || Boolean(drag) || Boolean(preferenceBusy) || modal.open;
+
+function saveMapDraft() {
+  return {target, zones:zones.map(zone => [...zone]), selected:selectedZone, removedZone, tuning:tuning(),
+    coordinatesOpen:coordinatesPanel.open, noticeHidden:notice.hidden};
+}
+
+function restoreMapDraft(draft, sameMap) {
+  stopZoneDrag();
+  zones = sameMap ? draft.zones : [];
+  removedZone = sameMap ? draft.removedZone : null;
+  selectZone(sameMap ? draft.selected : -1);
+  zoneEpoch++;
+  applyTuning(draft.tuning);
+  coordinatesPanel.open = sameMap && draft.coordinatesOpen;
+  changeTarget(sameMap ? draft.target : 'all');
+  if (sameMap && notice.dataset.draft) notice.hidden = draft.noticeHidden;
+}
+
+function openMap() {
+  byId('tab-map').click();
+  mapHost.focus({preventScroll:true});
+  mapHost.scrollIntoView({block:'nearest'});
+}
+
 scenarioPanel = scenarios({
-  map: () => map, online: () => telemetry.online === true, busy: () => busy || Boolean(drag) || Boolean(preferenceBusy) || modal.open,
+  map: () => map, online: () => telemetry.online === true, busy: () => manualJobLocked() || automationPanel?.mapEditing(),
   zones: () => target === 'zone' ? jobZones() : null,
   tuning, tuningValues, zoneCount: () => zones.length,
-  draft: () => ({target, zones:zones.map(z => [...z]), selected:selectedZone, removedZone, tuning:tuning(), coordinatesOpen:coordinatesPanel.open}),
-  restore: (draft, sameMap) => {
-    stopZoneDrag();
-    zones = sameMap ? draft.zones : [];
-    removedZone = sameMap ? draft.removedZone : null;
-    selectZone(sameMap ? draft.selected : -1);
-    zoneEpoch++;
-    applyTuning(draft.tuning);
-    coordinatesPanel.open = sameMap && draft.coordinatesOpen;
-    changeTarget(sameMap ? draft.target : 'all');
-  },
-  openMap: () => {
-    byId('tab-map').click();
-    byId('map').focus({preventScroll:true});
-    byId('map').scrollIntoView({block:'nearest'});
-  },
+  draft: saveMapDraft, restore: restoreMapDraft, openMap,
   pick: (saved, settings, editing) => {
     applyTuning(settings);
     changeTarget('zone');
@@ -1718,6 +1737,19 @@ scenarioPanel = scenarios({
   },
   writable: () => telemetry.allow_commands === true,
   startBlock: () => jobBlock(telemetry, 'start', telemetry.allow_commands !== true),
+  shortcutsLoaded: items => automationPanel?.updateShortcutNames(items),
   confirm: confirmMessage, send: scene => send('start', scene),
+});
+automationPanel = automations({
+  map: () => map, cleanGenius: () => cleanGenius, zones: jobZones, confirm: confirmMessage,
+  canPickZones: () => Boolean(map) && !manualJobLocked() && !scenarioPanel.editing(),
+  canAcceptZones: () => Boolean(map) && !drag && !busy,
+  draft: saveMapDraft, restore: restoreMapDraft, openMap,
+  pickZones: saved => {
+    if (!replaceZoneDraft(saved)) return false;
+    coordinatesPanel.open = false;
+    changeTarget('zone');
+    return true;
+  },
 });
 void poll();

@@ -107,7 +107,7 @@ export function initViews() {
       item.tabIndex = active ? 0 : -1;
       panel.hidden = !active;
     }
-    if (remember) history.replaceState(null, '', '#' + tab.dataset.glyph);
+    if (remember) history.replaceState(history.state, '', '#' + tab.dataset.glyph);
     document.dispatchEvent(new CustomEvent('dreame:view', { detail: tab.dataset.glyph }));
   };
   const fromHash = () => select(tabs.find(item => item.dataset.glyph === location.hash.slice(1)) || tabs[0], false);

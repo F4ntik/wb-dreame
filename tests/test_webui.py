@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from webui import start_ui
+from automations import AutomationConflict
+from config import Refused
 
 
 class UnixHTTPConnection(HTTPConnection):
@@ -110,6 +112,18 @@ class GateServiceTest(unittest.TestCase):
             payload = {"enabled": False}
             self.assertEqual(call("POST", schedule_path, json.dumps(payload), headers)[0], 200)
             bridge.web_schedules.assert_called_with(payload)
+            route = "/dreame/api/automations"
+            bridge.web_automations.return_value = {"rules": [], "channels": []}
+            self.assertEqual(json.loads(call("GET", route)[1]), {"rules": [], "channels": []})
+            self.assertEqual(call("POST", route, "{}", {"Content-Type": "application/json"})[0], 403)
+            bridge.web_automations.assert_called_once_with()
+            bridge.web_automations.return_value = {"status": "preview"}
+            self.assertEqual(call("POST", route, '{"op":"preview"}', headers)[0], 200)
+            bridge.web_automations.assert_called_with({"op": "preview"})
+            for error, code in ((Refused("invalid"), 400), (AutomationConflict("changed"), 409)):
+                bridge.web_automations.side_effect = error
+                self.assertEqual(call("POST", route, "{}", headers)[0], code)
+            bridge.web_job.assert_called_once_with({}, preview=True)
 
     def test_existing_socket_path_is_left_untouched(self):
         with TemporaryDirectory() as folder:
